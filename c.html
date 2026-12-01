@@ -1,0 +1,1056 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>A pop-up card for you</title>
+<meta name="description" content="Someone sent you a 3D pop-up Christmas card. Tap to open it.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#110d0c">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PopUp Cards">
+<meta property="og:title" content="Someone sent you a pop-up Christmas card">
+<meta property="og:description" content="Tap to open it.">
+<meta property="og:image" content="https://popupcards.app/card/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="apple-itunes-app" content="app-id=6839603745">
+<link rel="icon" href="/favicon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" as="script" href="/vendor/three.r128.min.js">
+<style>
+:root{--bg:#110d0c;--fg:#f6f1e6;--muted:#b9b0a3;--gold1:#f4d58f;--gold2:#d3a24b;--ink:#2a1c08}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);overflow:hidden;
+  -webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+body{font-family:"Iowan Old Style","Palatino","Palatino Linotype",Georgia,"Songti SC","Noto Serif CJK SC",serif}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;opacity:0;
+  transition:opacity .6s ease;cursor:pointer}
+#gl.on{opacity:1}
+#gl.fade{transition:opacity .35s ease;opacity:0}
+.ui{position:fixed;left:0;right:0;bottom:0;padding:0 16px calc(env(safe-area-inset-bottom) + 28px);
+  display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none;text-align:center}
+#hint{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 40px);justify-content:center;
+  pointer-events:auto;cursor:pointer;font-size:19px;letter-spacing:.02em;color:var(--fg);opacity:0;transition:opacity .5s ease;
+  display:flex;align-items:center;gap:10px;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+#hint.on{opacity:1;animation:breathe 2.6s ease-in-out infinite}
+#hint svg{width:22px;height:22px}
+@keyframes breathe{0%,100%{opacity:.55}50%{opacity:1}}
+#tip{font-size:14px;color:var(--muted);opacity:0;transition:opacity .8s ease;max-width:100%}
+#tip.on{opacity:.85}
+#send{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:10px;
+  width:min(100%,340px);min-height:56px;padding:14px 24px;border-radius:999px;text-decoration:none;
+  font:600 19px/1.2 inherit;font-family:inherit;color:var(--ink);
+  background:linear-gradient(180deg,var(--gold1),var(--gold2));
+  box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.55);
+  opacity:0;transform:translateY(14px);transition:opacity .7s ease,transform .7s ease;visibility:hidden}
+#send.on{opacity:1;transform:none;visibility:visible}
+#send svg{width:20px;height:20px;flex:none}
+#sub{font-size:13px;color:var(--muted);opacity:0;transition:opacity .7s ease .2s}
+#sub.on{opacity:.8}
+/* Static fallback (no WebGL, or the 3D library could not load). */
+#static{display:none;position:fixed;inset:0;overflow-y:auto;padding:32px 16px calc(env(safe-area-inset-bottom) + 32px);
+  background:radial-gradient(ellipse at 50% 35%,#2b221d,var(--bg) 70%)}
+#static.on{display:block}
+#static .wrap{max-width:440px;margin:0 auto;display:flex;flex-direction:column;align-items:center;gap:22px;text-align:center}
+#static canvas{width:min(78vw,320px);height:auto;box-shadow:12px 18px 40px rgba(0,0,0,.6);border-radius:2px}
+#static .msg{font-style:italic;font-size:19px;line-height:1.55;color:var(--fg);overflow-wrap:anywhere;margin:0}
+#static .from{font-size:18px;color:var(--gold1);margin:0}
+html.static .ui{display:none}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="A pop-up Christmas card"></canvas>
+<div class="ui">
+  <div id="hint" role="button" aria-live="polite">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11"/><path d="M12 10.5V9a1.5 1.5 0 0 1 3 0v2"/><path d="M15 11a1.5 1.5 0 0 1 3 0v3.5A6.5 6.5 0 0 1 11.5 21h-.6a6 6 0 0 1-4.4-1.9L3.8 16a1.6 1.6 0 0 1 2.3-2.2L9 16V11"/><path d="M7 4.5a4 4 0 0 1 7 0"/></svg>
+    <span id="hintText">Tap to open</span>
+  </div>
+  <div id="tip"></div>
+  <a id="send" href="https://popupcards.app/" rel="noopener">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 4.5 2.5 11l7.5 6.5V13.3c5.3 0 8.9 1.6 11.5 5.2-1-5.2-4.2-10.2-11.5-11.2z"/></svg>
+    <span id="sendText">Send one back — free</span>
+  </a>
+  <div id="sub"></div>
+</div>
+<section id="static" aria-live="polite">
+  <div class="wrap">
+    <canvas id="staticCover" width="727" height="1024" aria-label="Card cover"></canvas>
+    <p class="msg" id="staticMsg"></p>
+    <p class="from" id="staticFrom"></p>
+    <a id="send2" rel="noopener"></a>
+  </div>
+</section>
+<script>
+(function () {
+"use strict";
+
+// ---------------------------------------------------------------------------
+// Configuration
+// ---------------------------------------------------------------------------
+
+/** App Store page of PopUp Cards (app id 6839603745). If ever emptied,
+ *  "Send one back" goes to the website instead. */
+var APP_STORE_URL = "https://apps.apple.com/app/id6839603745";
+var FALLBACK_URL = "https://popupcards.app/";
+/** three.js, pinned to an exact non-module build. */
+var THREE_URL = "/vendor/three.r128.min.js";
+/** Give up on the 3D library after this long (blocked CDN) and show the static card. */
+var THREE_TIMEOUT_MS = 9000;
+var ASSETS = "/card/";
+
+// Scenes, ported from App/Card/CardScene.swift (card widths; height = width / aspect).
+var PAGE_LENGTH = 0.71;
+var SCENES = {
+  village: [
+    { mask: "sky", offset: 0.04, width: 0.94, aspect: 2.020 },
+    { mask: "village", offset: 0.16, width: 0.80, aspect: 3.043 },
+    { mask: "reindeer", offset: 0.27, width: 0.88, aspect: 2.990 },
+    { mask: "front", offset: 0.38, width: 0.86, aspect: 2.626 }],
+  tree: [
+    { mask: "treeArch", offset: 0.04, width: 0.96, aspect: 1.896 },
+    { mask: "tree", offset: 0.16, width: 0.66, aspect: 1.472 },
+    { mask: "gifts", offset: 0.30, width: 0.90, aspect: 2.779 }],
+  sleigh: [
+    { mask: "moon", offset: 0.04, width: 0.96, aspect: 1.943 },
+    { mask: "cottage", offset: 0.18, width: 0.96, aspect: 2.639 },
+    { mask: "woodland", offset: 0.32, width: 0.94, aspect: 3.103 }],
+  stag: [
+    { mask: "pines", offset: 0.04, width: 0.96, aspect: 2.028 },
+    { mask: "stag", offset: 0.18, width: 0.92, aspect: 2.753 },
+    { mask: "swirls", offset: 0.32, width: 0.96, aspect: 2.713 }],
+  gingerbread: [
+    { mask: "candyArch", offset: 0.04, width: 0.96, aspect: 1.792 },
+    { mask: "gingerHouse", offset: 0.18, width: 0.72, aspect: 1.525 },
+    { mask: "gingerFront", offset: 0.32, width: 0.96, aspect: 5.753 }],
+  nutcracker: [
+    { mask: "curtain", offset: 0.04, width: 0.96, aspect: 2.098 },
+    { mask: "nutcracker", offset: 0.18, width: 0.74, aspect: 1.556 },
+    { mask: "soldiers", offset: 0.32, width: 0.94, aspect: 2.840 }],
+  train: [
+    { mask: "peaks", offset: 0.04, width: 0.96, aspect: 2.075 },
+    { mask: "train", offset: 0.18, width: 0.96, aspect: 2.421 },
+    { mask: "trainFront", offset: 0.32, width: 0.94, aspect: 2.716 }],
+  snowman: [
+    { mask: "wreath", offset: 0.04, width: 0.90, aspect: 1.840 },
+    { mask: "snowman", offset: 0.18, width: 0.66, aspect: 1.338 },
+    { mask: "hollyFront", offset: 0.32, width: 0.94, aspect: 2.554 }]
+};
+
+// Themes, ported from App/Card/CardTheme.swift. paper/foil/lamp are used as
+// linear light values in the shader (as in Shaders.metal); `ink` is the sRGB
+// colour of the sender's handwriting on the inside page (= paper colour).
+var IVORY = [0.965, 0.950, 0.915], GOLD = [0.80, 0.60, 0.26];
+var THEMES = {
+  midnight: { paper: IVORY, foil: GOLD, lamp: [1.0, 0.62, 0.28], metallic: false },
+  crimson: { paper: IVORY, foil: GOLD, lamp: [1.0, 0.62, 0.28], metallic: false },
+  evergreen: { paper: IVORY, foil: GOLD, lamp: [1.0, 0.62, 0.28], metallic: false },
+  noir: { paper: [0.85, 0.66, 0.32], foil: GOLD, lamp: [1.0, 0.72, 0.38], metallic: true },
+  blush: { paper: IVORY, foil: [0.78, 0.50, 0.42], lamp: [1.0, 0.70, 0.55], metallic: false }
+};
+
+// Timings, ported from CardView.swift / Choreography.swift.
+var OPEN_DURATION = 2.4;                 // seconds for the book-like opening
+var OPEN_TARGET = 100 * Math.PI / 180;   // hinge angle when fully open
+var OPEN_AT = 65 * Math.PI / 180;        // the card counts as opened here (music starts)
+
+// ---------------------------------------------------------------------------
+// The card in the link: https://popupcards.app/c#<base64url JSON {s,t,to,f,m}>
+// ---------------------------------------------------------------------------
+
+function clean(v, max) {
+  return typeof v === "string" ? Array.from(v.trim()).slice(0, max).join("") : "";
+}
+
+/** Decodes the fragment; anything broken or unknown falls back to defaults. */
+function readCard() {
+  var card = { scene: "village", theme: "midnight", to: "", from: "", message: "" };
+  try {
+    var b = location.hash.slice(1).replace(/-/g, "+").replace(/_/g, "/");
+    if (!b) return card;
+    while (b.length % 4) b += "=";
+    var bytes = Uint8Array.from(atob(b), function (c) { return c.charCodeAt(0); });
+    var j = JSON.parse(new TextDecoder().decode(bytes));
+    if (!j || typeof j !== "object") return card;
+    if (SCENES.hasOwnProperty(j.s)) card.scene = j.s;
+    if (THEMES.hasOwnProperty(j.t)) card.theme = j.t;
+    card.to = clean(j.to, 30);
+    card.from = clean(j.f, 30);
+    card.message = clean(j.m, 160);
+  } catch (e) { /* broken link: show the default card */ }
+  return card;
+}
+
+var card = readCard();
+var theme = THEMES[card.theme];
+var zh = /^zh/i.test(navigator.language || "");
+var T = zh ? {
+  tap: "轻触打开贺卡", send: "免费回送一张", sub: "PopUp Cards · iPhone 立体贺卡",
+  tip: "拖动看看 · 轻点下雪",
+  title: function (n) { return n ? "给" + n + "的立体贺卡" : "给你的立体贺卡"; }
+} : {
+  tap: "Tap to open", send: "Send one back — free", sub: "PopUp Cards · 3D pop-up cards for iPhone",
+  tip: "Drag to look around · tap for snow",
+  title: function (n) { return n ? "A pop-up card for " + n : "A pop-up card for you"; }
+};
+document.documentElement.lang = zh ? "zh-Hans" : "en";
+document.title = T.title(card.to);
+var sendUrl = APP_STORE_URL || FALLBACK_URL;
+var $ = function (id) { return document.getElementById(id); };
+$("hintText").textContent = T.tap;
+$("sendText").textContent = T.send;
+$("sub").textContent = T.sub;
+$("tip").textContent = T.tip;
+$("send").href = sendUrl;
+$("send2").href = sendUrl;
+$("send2").innerHTML = $("send").innerHTML;
+$("send2").querySelector("span").removeAttribute("id");
+// The static button reuses #send's look.
+(function () {
+  var s = $("send2");
+  s.style.cssText = "pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:10px;" +
+    "width:min(100%,340px);min-height:56px;padding:14px 24px;border-radius:999px;text-decoration:none;" +
+    "font-weight:600;font-size:19px;color:#2a1c08;background:linear-gradient(180deg,#f4d58f,#d3a24b);" +
+    "box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.55)";
+  var svg = s.querySelector("svg"); if (svg) svg.setAttribute("style", "width:20px;height:20px;flex:none");
+})();
+
+var reduceMotion = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+// ---------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------
+
+function loadImage(url) {
+  return new Promise(function (resolve, reject) {
+    var img = new Image();
+    img.decoding = "async";
+    img.onload = function () { resolve(img); };
+    img.onerror = function () { reject(new Error("image " + url)); };
+    img.src = url;
+  });
+}
+function art(page, kind) { return ASSETS + "art/" + card.theme + "/" + page + "-" + kind + ".webp"; }
+function canvas(w, h) { var c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+
+var SCRIPT_FONT = '"Snell Roundhand","Apple Chancery","Segoe Script","URW Chancery L","Zapfino",cursive';
+var SERIF_ITALIC = '"Didot","Bodoni 72","Iowan Old Style","Palatino","Palatino Linotype",Georgia,"Songti SC","Noto Serif CJK SC",serif';
+
+/** Splits text into lines that fit `maxWidth` (words for Latin, characters for CJK). */
+function wrapLines(ctx, text, maxWidth) {
+  var tokens = text.match(/[⺀-鿿가-힯豈-﫿＀-￯]|[^\s⺀-鿿가-힯豈-﫿＀-￯]+|\s+/g) || [];
+  var lines = [], line = "";
+  tokens.forEach(function (tok) {
+    if (/^\s+$/.test(tok)) { if (line) line += " "; return; }
+    var trial = line + tok;
+    if (line && ctx.measureText(trial).width > maxWidth) { lines.push(line.trim()); line = tok; }
+    else line = trial;
+  });
+  if (line.trim()) lines.push(line.trim());
+  return lines;
+}
+
+/** Writes "To <name>" onto the (landscape, rotated) cover foil canvas, exactly
+ *  where PaperArt.swift prints the recipient: portrait (0.5, 0.13 from the
+ *  bottom), reading upright in the book view. */
+function drawRecipientOnFoil(ctx, w, h, scale) {
+  if (!card.to) return;
+  var pw = h;                                    // portrait width = texture height
+  var x = w - 0.13 * w, y = h - 0.5 * pw;        // portrait -> texture (rotated +90°)
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillStyle = "#fff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  var size = pw * 0.055;
+  ctx.font = "italic " + size + "px " + SERIF_ITALIC;
+  var text = "To " + card.to;
+  var max = pw * 0.8;
+  while (ctx.measureText(text).width > max && size > pw * 0.03) { size *= 0.93; ctx.font = "italic " + size + "px " + SERIF_ITALIC; }
+  ctx.fillText(text, 0, 0);
+  ctx.restore();
+}
+
+function inkColor() {
+  var p = theme.paper;
+  return "rgba(" + Math.round(p[0] * 255) + "," + Math.round(p[1] * 255) + "," + Math.round(p[2] * 255) + ",0.9)";
+}
+
+/** Writes the message and "— <from>" onto the inside base page colour print,
+ *  in the rect PaperArt.swift uses (below the foil greeting). */
+function drawMessage(ctx, w, h) {
+  ctx.fillStyle = inkColor();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  if (card.message) {
+    var rectW = w * 0.76, rectH = h * 0.135, cy = h * (1 - 0.1675);
+    var size = w * 0.036, lines, lh;
+    for (;;) {
+      ctx.font = "italic " + size + "px " + SERIF_ITALIC;
+      lines = wrapLines(ctx, card.message, rectW);
+      lh = size * 1.3;
+      if (lines.length * lh <= rectH * 1.15 || size < w * 0.022) break;
+      size *= 0.93;
+    }
+    var top = cy - (lines.length - 1) * lh / 2;
+    lines.forEach(function (l, i) { ctx.fillText(l, w / 2, top + i * lh); });
+  }
+  if (card.from) {
+    ctx.font = (w * 0.042) + "px " + SCRIPT_FONT;
+    ctx.fillText("— " + card.from, w * 0.72, h * 0.93);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Static fallback: the cover drawn flat (upright), the message and the button.
+// ---------------------------------------------------------------------------
+
+var staticShown = false;
+function showStatic() {
+  if (staticShown) return;
+  staticShown = true;
+  document.documentElement.classList.add("static");
+  $("gl").style.display = "none";
+  $("static").classList.add("on");
+  $("staticMsg").textContent = card.message;
+  $("staticFrom").textContent = card.from ? "— " + card.from : "";
+  Promise.all([loadImage(art("cover", "color")), loadImage(art("cover", "foil"))]).then(function (imgs) {
+    var w = imgs[0].width, h = imgs[0].height;
+    // Landscape print with the foil in gold.
+    var land = canvas(w, h), lc = land.getContext("2d");
+    lc.drawImage(imgs[0], 0, 0);
+    var foil = canvas(w, h), fc = foil.getContext("2d");
+    fc.drawImage(imgs[1], 0, 0, w, h);
+    var fd = fc.getImageData(0, 0, w, h), cd = lc.getImageData(0, 0, w, h);
+    for (var i = 0; i < fd.data.length; i += 4) {
+      var a = fd.data[i] / 255;
+      if (a <= 0) continue;
+      var y = (i / 4 / w) | 0, x = (i / 4) % w;
+      var sheen = 0.5 + 0.5 * Math.sin((x * 0.6 + y * 0.8) / w * 5);   // a little light across the foil
+      var g = [176 + 64 * sheen, 128 + 78 * sheen, 52 + 80 * sheen];
+      for (var k = 0; k < 3; k++) cd.data[i + k] = cd.data[i + k] * (1 - a) + g[k] * a;
+    }
+    lc.putImageData(cd, 0, 0);
+    // Rotate 90° clockwise so it reads like the front of a book.
+    var c = $("staticCover"); c.width = h; c.height = w;
+    var ctx = c.getContext("2d");
+    ctx.translate(h, 0); ctx.rotate(Math.PI / 2); ctx.drawImage(land, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (card.to) {
+      ctx.fillStyle = "#c9a052"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "italic " + (h * 0.055) + "px " + SERIF_ITALIC;
+      ctx.fillText("To " + card.to, h / 2, w * 0.87);
+    }
+  }).catch(function () { $("staticCover").style.display = "none"; });
+}
+
+function webglAvailable() {
+  try {
+    var c = document.createElement("canvas");
+    return !!(window.WebGLRenderingContext && (c.getContext("webgl2") || c.getContext("webgl")));
+  } catch (e) { return false; }
+}
+
+if (!webglAvailable()) { showStatic(); return; }
+
+// Start downloading the cover print right away, in parallel with three.js.
+var coverImages = Promise.all([loadImage(art("cover", "color")), loadImage(art("cover", "foil"))]);
+coverImages.catch(function () {});
+
+var threeTimer = setTimeout(showStatic, THREE_TIMEOUT_MS);
+var s = document.createElement("script");
+s.src = THREE_URL;
+s.onload = function () {
+  if (staticShown) return;
+  clearTimeout(threeTimer);
+  try { start(); } catch (e) { showStatic(); }
+};
+s.onerror = function () { clearTimeout(threeTimer); showStatic(); };
+document.head.appendChild(s);
+
+// ---------------------------------------------------------------------------
+// The 3D card
+// ---------------------------------------------------------------------------
+
+function start() {
+var THREE = window.THREE;
+var glCanvas = $("gl");
+var renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, powerPreference: "high-performance" });
+} catch (e) { showStatic(); return; }
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setClearColor(0x110d0c, 1);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
+var maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
+var scene = new THREE.Scene();
+var camera = new THREE.PerspectiveCamera();
+camera.matrixAutoUpdate = false;
+
+// Key light: raking warm light from the upper left, a little in front
+// (CardRenderer.light). It only drives the shadow map; the shaders do the shading.
+var KEY_DIR = new THREE.Vector3(0.75, -0.75, -0.65).normalize();
+var key = new THREE.DirectionalLight(0xffffff, 1);
+key.target.position.set(0, 0.3, 0);
+key.position.copy(key.target.position).addScaledVector(KEY_DIR, -3);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+var sc = key.shadow.camera;
+sc.left = -1.0; sc.right = 1.0; sc.top = 1.0; sc.bottom = -1.0; sc.near = 0.5; sc.far = 6;
+key.shadow.bias = -0.0008;
+key.shadow.normalBias = 0.0025;
+scene.add(key, key.target);
+
+function texture(src, srgbHint) {
+  var t = src && src.isTexture ? src : new THREE.Texture(src);
+  t.flipY = false;                 // uv v = 0 is the top row, like Metal
+  t.anisotropy = maxAniso;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+function solid(r, g, b) {
+  var t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1, THREE.RGBAFormat);
+  t.needsUpdate = true;
+  return t;
+}
+var BLACK = solid(0, 0, 0), WHITE = solid(255, 255, 255);
+
+// --- Shaders: a port of paper_fragment in Shaders.metal --------------------
+
+var commonGLSL = [
+  "float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
+  "float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);",
+  "  return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y); }"
+].join("\n");
+
+var paperVert = [
+  "#include <common>",
+  "#include <shadowmap_pars_vertex>",
+  "uniform vec3 uKeyDir;",
+  "varying vec2 vUv; varying vec3 vWorld; varying vec3 vNormalW;",
+  "void main(){",
+  "  vUv = uv;",
+  "  vec4 worldPosition = modelMatrix * vec4(position, 1.0);",
+  "  vWorld = worldPosition.xyz;",
+  "  vNormalW = normalize(mat3(modelMatrix) * normal);",
+  // Shadow normal bias must push towards the light; on a double-sided page the
+  // geometric normal may face away from it (the cover is the back face).
+  "  float toLight = dot(vNormalW, -uKeyDir) >= 0.0 ? 1.0 : -1.0;",
+  "  vec3 transformedNormal = normalMatrix * (normal * toLight);",
+  "  #include <shadowmap_vertex>",
+  "  gl_Position = projectionMatrix * viewMatrix * worldPosition;",
+  "}"
+].join("\n");
+
+var paperFrag = [
+  "#include <common>",
+  "#include <packing>",
+  "#include <lights_pars_begin>",
+  "#include <shadowmap_pars_fragment>",
+  commonGLSL,
+  "uniform float uKind;        // 0 printed page, 1 laser-cut layer, 2 table, 3 backdrop",
+  "uniform vec4 uPaper;        // rgb paper (linear), a = ambient that reaches it",
+  "uniform float uMetallic, uTwinkle, uGreeting;",
+  "uniform sampler2D tFront, tFrontFoil, tBack, tBackFoil;",
+  "uniform vec3 uKeyDir, uFoil, uLamp, uLamps;",
+  "uniform vec4 uAnim;         // x greeting written 0..1",
+  "uniform float uTime;",
+  "varying vec2 vUv; varying vec3 vWorld; varying vec3 vNormalW;",
+  "vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }",
+  "float shadowLit(){",
+  "#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0",
+  "  DirectionalLightShadow s = directionalLightShadows[0];",
+  "  return getShadow(directionalShadowMap[0], s.shadowMapSize, s.shadowBias, s.shadowRadius, vDirectionalShadowCoord[0]);",
+  "#else",
+  "  return 1.0;",
+  "#endif",
+  "}",
+  // A tiny warm lamp hidden on the base page: lights paper facing it and glows THROUGH thin paper facing away.
+  "vec3 lamp(vec3 pos, float level, float k, vec3 n){",
+  "  if (level <= 0.001) return vec3(0.0);",
+  "  vec3 toLamp = pos - vWorld; float d2 = dot(toLamp, toLamp);",
+  "  vec3 dl = toLamp * inversesqrt(max(d2, 1e-6)); float facing = dot(n, dl);",
+  "  float flicker = 0.92 + 0.05 * sin(uTime * (7.3 + k)) + 0.03 * sin(uTime * 13.1 + 1.7 * k);",
+  "  float reach = flicker / (1.0 + d2 * 30.0);",
+  "  float through = max(-facing, 0.0) * (uKind > 0.5 ? 0.55 : 0.12);",
+  "  return uLamp * (max(facing, 0.0) + through) * reach * 0.6 * level;",
+  "}",
+  "void main(){",
+  "  if (uKind > 2.5) { gl_FragColor = vec4(texture2D(tFront, vUv).rgb, 1.0); return; }",
+  "  vec3 V = normalize(cameraPosition - vWorld);",
+  "  bool front = dot(vNormalW, V) > 0.0;",
+  "  vec3 n = front ? vNormalW : -vNormalW;",
+  "  vec3 L = -uKeyDir;",
+  "  float lit = shadowLit();",
+  "  float ndl = max(dot(n, L), 0.0);",
+  "  vec3 base; float foil = 0.0; float edge = 0.0;",
+  "  if (uKind > 1.5) {",
+  // Dark linen table lit like a product photo: a pool of light round the card.
+  "    vec2 q = vWorld.xz * 420.0;",
+  "    float weave = vnoise(vec2(q.x, q.y * 0.08)) * 0.5 + vnoise(vec2(q.x * 0.08, q.y)) * 0.5;",
+  // Fade the weave out where it is finer than the pixels (else it shimmers / moirés).
+  "    float wf = fwidth(q.x) + fwidth(q.y);",
+  "    weave = mix(0.5, weave, clamp(1.6 - wf, 0.0, 1.0));",
+  "    vec2 c = vWorld.xz - vec2(0.1, 0.2);",
+  "    float pool = exp(-dot(c, c) * 1.7);",
+  "    base = vec3(0.085, 0.07, 0.065) * (0.85 + 0.3 * weave) * (0.15 + 0.85 * pool);",
+  "  } else if (uKind > 0.5) {",
+  "    float m = texture2D(tFront, vUv).r;",
+  "    if (m < 0.5) discard;",
+  "    base = uPaper.rgb;",
+  // A blurrier mip of the mask is < 1 near every cut edge: darkens fine filigree like paper thickness.
+  "    float b = texture2D(tFront, vUv, 3.0).r;",
+  "    edge = 1.0 - smoothstep(0.55, 0.98, b);",
+  "    foil = uMetallic;",
+  "  } else {",
+  "    vec2 buv = vec2(1.0 - vUv.x, vUv.y);",
+  "    base = front ? lin(texture2D(tFront, vUv).rgb) : lin(texture2D(tBack, buv).rgb);",
+  "    foil = front ? texture2D(tFrontFoil, vUv).r : texture2D(tBackFoil, buv).r;",
+  "    if (front && uTwinkle > 0.5) {",
+  "      float h = hash21(floor(vUv * 36.0));",
+  "      foil *= 0.45 + 0.55 * (0.5 + 0.5 * sin(uTime * (1.2 + 2.0 * h) + h * 40.0));",
+  "    }",
+  // Greeting written in foil from left to right, with a bright nib at the writing edge.
+  "    if (front && uGreeting > 0.5 && vUv.y > 0.60 && vUv.y < 0.80 && vUv.x > 0.08 && vUv.x < 0.92) {",
+  "      float x = (vUv.x - 0.12) / 0.76;",
+  "      float written = 1.0 - smoothstep(uAnim.x - 0.02, uAnim.x, x);",
+  "      float nib = exp(-pow((x - uAnim.x) * 45.0, 2.0)) * step(uAnim.x, 0.999) * step(0.001, uAnim.x);",
+  "      foil = foil * written + foil * nib * 2.5;",
+  "    }",
+  "  }",
+  // Warm key (shadowed) + cool sky fill from above + light passing through thin paper.
+  "  vec3 keyC = vec3(1.0, 0.89, 0.74) * 1.35;",
+  "  vec3 fill = mix(vec3(0.13, 0.15, 0.21), vec3(0.22, 0.24, 0.30), n.y * 0.5 + 0.5) * uPaper.a;",
+  "  float back = max(dot(-n, L), 0.0) * (uKind > 0.5 && uKind < 1.5 ? 0.35 : 0.0);",
+  "  vec3 light = fill + keyC * ndl * lit + vec3(1.0, 0.78, 0.5) * back * lit;",
+  "  if (uKind < 1.5) {",
+  "    light += lamp(vec3(-0.22, 0.04, 0.085), uLamps.x, 0.0, n);",
+  "    light += lamp(vec3(0.0, 0.05, 0.085), uLamps.y, 1.0, n);",
+  "    light += lamp(vec3(0.22, 0.04, 0.085), uLamps.z, 2.0, n);",
+  "  }",
+  "  vec3 col = base * light;",
+  "  col *= 1.0 - 0.28 * edge;",
+  "  if (uKind < 1.5) {",
+  "    vec2 gq = vUv * 1100.0;",
+  "    float gf = clamp(1.6 - (fwidth(gq.x) + fwidth(gq.y)), 0.0, 1.0);   // only when resolvable",
+  "    float grain = (vnoise(gq) - 0.5) * 0.035 * gf + (vnoise(vUv * 140.0) - 0.5) * 0.02;",
+  "    col *= 1.0 + grain * 1.6;",
+  "  }",
+  // Gold foil: dark-ish metal that flares where the light reflects to the eye, with a slow sweep.
+  "  if (foil > 0.01) {",
+  "    vec3 H = normalize(L + V);",
+  "    float spec = pow(max(dot(n, H), 0.0), 28.0) * lit;",
+  "    float sweep = fract(uTime * 0.12) * 3.4 - 1.2;",
+  "    spec += exp(-pow((vUv.x * 0.8 + vUv.y * 0.6 - sweep) * 7.0, 2.0)) * 0.9;",
+  "    float glitter = step(0.93, hash21(floor(vUv * 700.0))) * pow(max(dot(n, H), 0.0), 6.0) * lit;",
+  "    float lum = dot(light, vec3(0.3, 0.5, 0.2));",
+  "    vec3 metal = uFoil * (0.12 + 0.55 * lum) + mix(uFoil, vec3(1.0), 0.45) * (spec * 1.6 + glitter * 0.8);",
+  "    col = mix(col, metal, clamp(foil, 0.0, 1.0));",
+  "  }",
+  // Gentle filmic shoulder, then sRGB.
+  "  col = col / (1.0 + col * 0.22) * 1.12;",
+  "  gl_FragColor = vec4(pow(max(col, 0.0), vec3(1.0 / 2.2)), 1.0);",
+  "}"
+].join("\n");
+
+var shared = {
+  uKeyDir: { value: KEY_DIR }, uTime: { value: 0 }, uLamps: { value: new THREE.Vector3() },
+  uAnim: { value: new THREE.Vector4() },
+  uFoil: { value: new THREE.Vector3().fromArray(theme.foil) },
+  uLamp: { value: new THREE.Vector3().fromArray(theme.lamp) }
+};
+
+function paperMaterial(opts) {
+  // UniformsUtils.merge clones textures, so merge the light uniforms first and
+  // add our own (shared objects + textures) afterwards.
+  var u = THREE.UniformsUtils.merge([THREE.UniformsLib.lights]);
+  for (var k in shared) u[k] = shared[k];
+  u.uKind = { value: opts.kind };
+  u.uPaper = { value: new THREE.Vector4(theme.paper[0], theme.paper[1], theme.paper[2], opts.ambient || 1) };
+  u.uMetallic = { value: opts.metallic ? 1 : 0 };
+  u.uTwinkle = { value: opts.twinkle ? 1 : 0 };
+  u.uGreeting = { value: opts.greeting ? 1 : 0 };
+  u.tFront = { value: opts.front || WHITE };
+  u.tFrontFoil = { value: opts.frontFoil || BLACK };
+  u.tBack = { value: opts.back || WHITE };
+  u.tBackFoil = { value: opts.backFoil || BLACK };
+  return new THREE.ShaderMaterial({
+    uniforms: u, vertexShader: paperVert, fragmentShader: paperFrag,
+    lights: true, side: THREE.DoubleSide, extensions: { derivatives: true }
+  });
+}
+
+/** A w×h plane whose bottom edge sits on the local origin (the hinge), with
+ *  Metal-style uv (v = 0 at the top edge of the image). */
+function hingedPlane(w, h) {
+  var g = new THREE.PlaneGeometry(w, h);
+  g.translate(0, h / 2, 0);
+  var uv = g.attributes.uv;
+  for (var i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+  return g;
+}
+
+var L = PAGE_LENGTH;
+var inside = solid(10, 14, 30);
+
+// Table and fairy-light backdrop.
+var table = new THREE.Mesh(hingedPlane(12, 5.6), paperMaterial({ kind: 2 }));
+table.rotation.x = -Math.PI / 2;
+table.position.set(0, -0.004, 3);          // hinge edge at z = 3, extends to z = -2.6
+table.receiveShadow = true;
+scene.add(table);
+
+var backdrop = new THREE.Mesh(hingedPlane(18, 2.5), paperMaterial({ kind: 3, front: texture(bokeh()) }));
+backdrop.position.set(0, -0.1, -2.6);
+scene.add(backdrop);
+
+// Base page: lies on the table, fold at the top of its print (z = 0).
+var baseMat = paperMaterial({ kind: 0, ambient: 0.95, greeting: true, front: inside });
+var basePage = new THREE.Mesh(hingedPlane(1, L), baseMat);
+basePage.rotation.x = -Math.PI / 2;
+basePage.position.set(0, 0, L);           // bottom edge (hinge of the plane) at the near edge
+basePage.castShadow = basePage.receiveShadow = true;
+scene.add(basePage);
+
+// Back page: turns about the fold; its outside is the front cover.
+var backMat = paperMaterial({ kind: 0, ambient: 0.6, twinkle: true, front: inside });
+var backPage = new THREE.Group();
+var backMesh = new THREE.Mesh(hingedPlane(1, L), backMat);
+backMesh.castShadow = backMesh.receiveShadow = true;
+backPage.add(backMesh);
+scene.add(backPage);
+
+// Pop-up layers: parallel ("box") folds, the back page shifted forward by `offset`.
+var layerDefs = SCENES[card.scene];
+var layers = layerDefs.map(function (def, i) {
+  var mat = paperMaterial({ kind: 1, metallic: theme.metallic,
+    ambient: 0.68 + 0.32 * (i + 1) / layerDefs.length });
+  var mesh = new THREE.Mesh(hingedPlane(def.width, def.width / def.aspect), mat);
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.visible = false;                    // until its mask has loaded
+  var g = new THREE.Group();
+  g.add(mesh);
+  scene.add(g);
+  return { def: def, group: g, mesh: mesh };
+});
+
+[table, backdrop, basePage, backMesh].forEach(function (m) { m.frustumCulled = false; });
+
+/** Places pages and layers for hinge angle `a` (PopupGeometry.swift). */
+function pose(a) {
+  var closed = Math.max(0, 1 - a / 0.35);
+  // rotation.x = π/2 − a turns +y (up the page) into backDir = (0, sin a, cos a).
+  backPage.rotation.x = Math.PI / 2 - a;
+  backPage.position.y = 0.0005 + 0.009 * closed;
+  layers.forEach(function (l, i) {
+    l.group.rotation.x = Math.PI / 2 - a;
+    l.group.position.set(0, 0.0012 * (i + 1), l.def.offset);
+  });
+}
+
+// --- Snow and the tap burst (snow_vertex in Shaders.metal) -----------------
+
+var SNOW = 220, BURST = 160;
+var snowGeo = new THREE.BufferGeometry();
+var idx = new Float32Array(SNOW + BURST);
+for (var i = 0; i < idx.length; i++) idx[i] = i;
+snowGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(idx.length * 3), 3));
+snowGeo.setAttribute("aIdx", new THREE.BufferAttribute(idx, 1));
+var snowMat = new THREE.ShaderMaterial({
+  uniforms: { uTime: shared.uTime, uAnim: shared.uAnim, uViewH: { value: 800 }, uSnow: { value: reduceMotion ? 0.5 : 1 } },
+  vertexShader: [
+    commonGLSL,
+    "attribute float aIdx;",
+    "uniform float uTime, uViewH, uSnow; uniform vec4 uAnim;",
+    "varying float vAlpha; varying vec3 vTint;",
+    "void main(){",
+    "  float inst = aIdx;",
+    "  float h1 = hash21(vec2(inst, 1.7)), h2 = hash21(vec2(inst, 9.3)), h3 = hash21(vec2(inst, 4.1));",
+    "  vec3 pos; float size; float alpha; vTint = vec3(1.0);",
+    "  if (inst < 220.0) {",
+    "    float speed = 0.06 + 0.03 * h3;",
+    "    float y = 0.8 - fract(uTime * speed / 0.8 + h2) * 0.8;",
+    "    pos = vec3(-0.55 + 1.1 * h1 + 0.03 * sin(uTime * 0.8 + h2 * 20.0), y, 0.03 + 0.72 * hash21(vec2(inst, 2.9)));",
+    "    size = 0.0026 + 0.004 * h3 * h3;",
+    "    alpha = uAnim.z * smoothstep(0.0, 0.06, y) * (0.45 + 0.4 * h1) * step(h2, uSnow);",
+    "  } else {",
+    "    float age = uAnim.y;",
+    "    float a = h1 * 6.2832, up = 0.35 + 0.45 * h2;",
+    "    vec3 v = vec3(cos(a) * 0.35 * h3, up, sin(a) * 0.25 * h3);",
+    "    pos = vec3(0.0, 0.12, 0.32) + v * age + vec3(0.0, -0.45, 0.0) * age * age;",
+    "    size = 0.004 + 0.005 * h2;",
+    "    alpha = (1.0 - smoothstep(1.2, 2.2, age)) * step(age, 2.2) * step(0.0, pos.y);",
+    "    if (h3 > 0.5) vTint = vec3(1.0, 0.82, 0.45);",
+    "  }",
+    "  vec4 mv = viewMatrix * vec4(pos, 1.0);",
+    "  gl_Position = projectionMatrix * mv;",
+    "  gl_PointSize = max(2.0 * size * projectionMatrix[1][1] * uViewH * 0.5 / -mv.z, 1.0);",
+    "  vAlpha = alpha;",
+    "}"].join("\n"),
+  fragmentShader: [
+    "varying float vAlpha; varying vec3 vTint;",
+    "void main(){",
+    "  float d = length(gl_PointCoord * 2.0 - 1.0);",
+    "  float a = (1.0 - smoothstep(0.55, 1.0, d)) * vAlpha;",
+    "  if (a < 0.01) discard;",
+    "  gl_FragColor = vec4(pow(vTint * 0.95, vec3(1.0 / 2.2)), a);",
+    "}"].join("\n"),
+  transparent: true, depthWrite: false
+});
+var snow = new THREE.Points(snowGeo, snowMat);
+snow.frustumCulled = false;
+snow.renderOrder = 10;
+scene.add(snow);
+
+// --- Cameras (CardRenderer.camera) ------------------------------------------
+
+function viewMatrix(eye, target, up) {
+  var f = new THREE.Vector3().subVectors(target, eye).normalize();
+  var s = new THREE.Vector3().crossVectors(f, up).normalize();
+  var u = new THREE.Vector3().crossVectors(s, f);
+  return new THREE.Matrix4().set(
+    s.x, s.y, s.z, -s.dot(eye),
+    u.x, u.y, u.z, -u.dot(eye),
+    -f.x, -f.y, -f.z, f.dot(eye),
+    0, 0, 0, 1);
+}
+/** Off-centre perspective from tangent extents at distance 1 (GL clip space). */
+function frustum(l, r, b, t, n, f) {
+  return new THREE.Matrix4().set(
+    2 / (r - l), 0, (r + l) / (r - l), 0,
+    0, 2 / (t - b), (t + b) / (t - b), 0,
+    0, 0, -(f + n) / (f - n), -2 * f * n / (f - n),
+    0, 0, -1, 0);
+}
+function perspective(fovY, aspect, n, f) {
+  var t = Math.tan(fovY / 2);
+  return frustum(-t * aspect, t * aspect, -t, t, n, f);
+}
+/** Tightest frustum around `points` seen from `view`, widened to `aspect`. */
+function fitting(points, view, aspect, margin, n, f) {
+  var l = Infinity, r = -Infinity, b = Infinity, t = -Infinity;
+  points.forEach(function (p) {
+    var v = p.clone().applyMatrix4(view);
+    var d = Math.max(-v.z, 1e-4);
+    l = Math.min(l, v.x / d); r = Math.max(r, v.x / d);
+    b = Math.min(b, v.y / d); t = Math.max(t, v.y / d);
+  });
+  var w = (r - l) * (1 + 2 * margin), h = (t - b) * (1 + 2 * margin);
+  if (w / h < aspect) w = h * aspect; else h = w / aspect;
+  var cx = (l + r) / 2, cy = (b + t) / 2;
+  return frustum(cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2, n, f);
+}
+function mixMatrix(a, b, t) {
+  var m = new THREE.Matrix4();
+  for (var i = 0; i < 16; i++) m.elements[i] = a.elements[i] + (b.elements[i] - a.elements[i]) * t;
+  return m;
+}
+
+var tilt = new THREE.Vector2(), tiltTarget = new THREE.Vector2();
+var coverCorners = [new THREE.Vector3(-0.5, 0, 0), new THREE.Vector3(0.5, 0, 0),
+                    new THREE.Vector3(-0.5, 0, L), new THREE.Vector3(0.5, 0, L)];
+
+/** Blends the front-cover view (cover = 1: straight down at the closed card,
+ *  fold on the left like a book) into the 3/4 view of the open card (0). */
+function placeCamera(aspect, time, cover) {
+  var sway = reduceMotion ? 0 : Math.sin(time * 0.35) * 0.45;
+  var openEye = new THREE.Vector3(0.55 + sway * 0.6 + tilt.x * 0.6, 0.95 + tilt.y * 0.35, 1.75);
+  var openTarget = new THREE.Vector3(0, 0.20, 0.14);
+  var fovY = aspect < 1 ? 2 * Math.atan(0.36 / Math.max(aspect, 0.3)) : 0.62;
+  var openProj = perspective(Math.min(fovY, 1.4), aspect, 0.05, 20);
+  // Keep the open card clear of the button at the bottom: portrait has room
+  // below the card, so just nudge it up; landscape also has to shrink it.
+  if (aspect < 1) openProj.elements[9] -= 0.10;
+  else {
+    var ui = Math.min(2 * 150 / Math.max(window.innerHeight, 1), 0.6);   // bottom UI, in NDC
+    var k = 1 - ui * 0.62, e = openProj.elements;
+    e[0] *= k; e[5] *= k; e[8] *= k; e[9] = e[9] * k - ui * 0.6;
+  }
+  var eye = openEye, target = openTarget, up = new THREE.Vector3(0, 1, 0), proj = openProj;
+  if (cover > 0.0001) {
+    var coverEye = new THREE.Vector3(0, 2.6, L / 2);
+    var coverTarget = new THREE.Vector3(0, 0, L / 2);
+    var coverView = viewMatrix(coverEye, coverTarget, new THREE.Vector3(1, 0, 0));
+    var coverProj = fitting(coverCorners, coverView, aspect, aspect < 1 ? 0.07 : 0.12, 0.05, 20);
+    if (aspect < 1) coverProj.elements[9] -= 0.06;
+    else {
+      // Landscape: leave the bottom strip for "Tap to open".
+      var cui = Math.min(2 * 70 / Math.max(window.innerHeight, 1), 0.4), ce = coverProj.elements;
+      var ck = 1 - cui * 0.5;
+      ce[0] *= ck; ce[5] *= ck; ce[8] *= ck; ce[9] = ce[9] * ck - cui * 0.5;
+    }
+    var t = cover * cover * (3 - 2 * cover);
+    eye = openEye.clone().lerp(coverEye, t);
+    target = openTarget.clone().lerp(coverTarget, t);
+    up = new THREE.Vector3(0, 1, 0).lerp(new THREE.Vector3(1, 0, 0), t).normalize();
+    proj = mixMatrix(openProj, coverProj, t);
+  }
+  var view = viewMatrix(eye, target, up);
+  camera.matrix.copy(view).invert();
+  camera.matrixWorldNeedsUpdate = true;
+  camera.updateMatrixWorld(true);
+  camera.projectionMatrix.copy(proj);
+  camera.projectionMatrixInverse.copy(proj).invert();
+}
+
+// --- Out-of-focus fairy lights behind the card (PaperArt.bokeh) -------------
+
+function bokeh() {
+  var w = 1024, h = 512, c = canvas(w, h), ctx = c.getContext("2d");
+  var g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, "#030303"); g.addColorStop(1, "#0d0a09");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = "screen";
+  var seed = 0xb0ce;
+  function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+  for (var i = 0; i < 26; i++) {
+    var x = rnd() * w, y = h * (0.05 + 0.7 * rnd()), r = w * (0.008 + 0.022 * rnd()), a = 0.06 + 0.16 * rnd();
+    var gr = Math.round(255 * (0.72 + 0.15 * rnd()));
+    var d = ctx.createRadialGradient(x, y, 0, x, y, r);
+    d.addColorStop(0, "rgba(255," + gr + ",97," + a + ")");
+    d.addColorStop(0.85, "rgba(255," + gr + ",97," + (a * 0.8) + ")");
+    d.addColorStop(1, "rgba(255," + gr + ",97,0)");
+    ctx.fillStyle = d; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  return c;
+}
+
+// --- Loading -----------------------------------------------------------------
+
+var shadowsDirty = 6;     // re-render the shadow map for a few frames after any change
+var insideReady = null;
+
+coverImages.then(function (imgs) {
+  // Cover: colour print + foil with "To <name>" added. Seen on the back side of
+  // both pages (the base page's outside is plain cover colour).
+  var w = imgs[1].width * 2, h = imgs[1].height * 2;
+  var fc = canvas(w, h), ctx = fc.getContext("2d");
+  ctx.drawImage(imgs[1], 0, 0, w, h);
+  drawRecipientOnFoil(ctx, w, h);
+  var coverColor = texture(imgs[0]);
+  backMat.uniforms.tBack.value = coverColor;
+  backMat.uniforms.tBackFoil.value = texture(fc);
+  baseMat.uniforms.tBack.value = coverColor;
+  shadowsDirty = 6;
+  running = true;
+  requestAnimationFrame(frame);
+  // Then the inside, in the background.
+  insideReady = loadInside();
+}).catch(function () { showStatic(); });
+
+function loadInside() {
+  var pages = Promise.all([loadImage(art("back", "color")), loadImage(art("back", "foil")),
+                           loadImage(art("base", "color")), loadImage(art("base", "foil"))])
+    .then(function (imgs) {
+      backMat.uniforms.tFront.value = texture(imgs[0]);
+      backMat.uniforms.tFrontFoil.value = texture(imgs[1]);
+      // Base page colour print at 2x with the sender's message written in.
+      var w = imgs[2].width * 2, h = imgs[2].height * 2;
+      var bc = canvas(w, h), ctx = bc.getContext("2d");
+      ctx.drawImage(imgs[2], 0, 0, w, h);
+      drawMessage(ctx, w, h);
+      baseMat.uniforms.tFront.value = texture(bc);
+      baseMat.uniforms.tFrontFoil.value = texture(imgs[3]);
+      shadowsDirty = 6;
+    });
+  var masks = Promise.all(layers.map(function (l) {
+    return loadImage(ASSETS + "masks/" + l.def.mask + ".webp").then(function (img) {
+      var t = texture(img);
+      l.mesh.material.uniforms.tFront.value = t;
+      // The shadow pass cuts the lace out too, so its pattern falls on what is behind.
+      l.mesh.customDepthMaterial = new THREE.MeshDepthMaterial({
+        depthPacking: THREE.RGBADepthPacking, alphaMap: t, alphaTest: 0.5, side: THREE.DoubleSide });
+      l.mesh.visible = true;
+      shadowsDirty = 6;
+    });
+  }));
+  var all = Promise.all([pages, masks]);
+  all.then(function () { loadAudio(); }, function () {});
+  return all;
+}
+
+// --- Sound (Web Audio: unlocked by the first tap, then free to play later) ---
+
+var audio = null, buffers = {}, audioData = null;
+function loadAudio() {
+  if (audioData) return audioData;
+  audioData = Promise.all(["musicbox", "bell"].map(function (n) {
+    return fetch(ASSETS + "sound/" + n + ".m4a").then(function (r) { return r.ok ? r.arrayBuffer() : null; })
+      .catch(function () { return null; });
+  }));
+  return audioData;
+}
+function unlockAudio() {
+  if (audio) { if (audio.state === "suspended") audio.resume().catch(function () {}); return; }
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  try { audio = new AC(); } catch (e) { return; }
+  // A silent buffer played inside the gesture unlocks iOS / WeChat audio.
+  try { var src = audio.createBufferSource(); src.buffer = audio.createBuffer(1, 1, 22050);
+        src.connect(audio.destination); src.start(0); } catch (e) {}
+  if (audio.resume) audio.resume().catch(function () {});
+  loadAudio().then(function (datas) {
+    ["musicbox", "bell"].forEach(function (n, i) {
+      if (!datas[i]) return;
+      // Older Safari only has the callback form of decodeAudioData.
+      try {
+        var p = audio.decodeAudioData(datas[i].slice(0), function (b) { buffers[n] = b; }, function () {});
+        if (p && p.catch) p.catch(function () {});
+      } catch (e) {}
+    });
+  });
+}
+function play(name, gain) {
+  if (!audio || !buffers[name]) return false;
+  try {
+    var src = audio.createBufferSource(), g = audio.createGain();
+    src.buffer = buffers[name]; g.gain.value = gain;
+    src.connect(g); g.connect(audio.destination); src.start(0);
+    return true;
+  } catch (e) { return false; }
+}
+
+// --- Choreography and the frame loop ----------------------------------------
+
+var stage = "front";        // front → opening → open
+var openStart = 0, openedAt = null, tappedAt = null, musicPending = false;
+var angle = 0, cover = 1, running = false, lastTime = performance.now() / 1000;
+var hint = $("hint");
+
+function smoothstep(a, b, x) { var t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); }
+
+function resize() {
+  var w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  snowMat.uniforms.uViewH.value = renderer.getDrawingBufferSize(new THREE.Vector2()).y;
+}
+window.addEventListener("resize", resize);
+resize();
+
+var firstFrame = true;
+function frame() {
+  if (!running) return;
+  requestAnimationFrame(frame);
+  var now = performance.now() / 1000;
+  var dt = Math.min(now - lastTime, 0.1);
+  lastTime = now;
+
+  if (stage === "opening") {
+    var t = Math.min((now - openStart) / OPEN_DURATION, 1);
+    var e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    angle = e * OPEN_TARGET;
+    cover = 1 - Math.min(t * 1.25, 1);
+    if (t >= 1) { stage = "open"; afterOpen(); }
+    shadowsDirty = 2;
+  }
+  if (openedAt === null && angle >= OPEN_AT) { openedAt = now; musicPending = true; }
+  // Music starts the moment the card is open (retried briefly while it decodes).
+  if (musicPending && openedAt !== null) {
+    if (play("musicbox", 0.8) || now - openedAt > 2.5) musicPending = false;
+  }
+
+  // Drag-to-look eases back to rest when released.
+  tilt.x += (tiltTarget.x - tilt.x) * (1 - Math.exp(-dt / 0.15));
+  tilt.y += (tiltTarget.y - tilt.y) * (1 - Math.exp(-dt / 0.15));
+
+  var lamps = shared.uLamps.value, a4 = shared.uAnim.value;
+  if (openedAt !== null) {
+    var since = now - openedAt;
+    lamps.set(smoothstep(0.5, 0.85, since), smoothstep(0.95, 1.3, since), smoothstep(1.4, 1.75, since));
+    a4.x = Math.min(Math.max((since - 1.0) / 2.2, 0), 1);
+  }
+  a4.y = tappedAt === null ? 99 : now - tappedAt;
+  a4.z = smoothstep(40 * Math.PI / 180, 80 * Math.PI / 180, angle);
+  shared.uTime.value = now % 1000;
+
+  pose(angle);
+  var size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  placeCamera(size.x / Math.max(size.y, 1), now, cover);
+  if (shadowsDirty > 0) { renderer.shadowMap.needsUpdate = true; shadowsDirty--; }
+  renderer.render(scene, camera);
+
+  if (firstFrame) {
+    firstFrame = false;
+    glCanvas.classList.add("on");
+    setTimeout(function () { if (stage === "front") hint.classList.add("on"); }, 500);
+    document.documentElement.setAttribute("data-ready", "cover");
+  }
+}
+
+function afterOpen() {
+  document.documentElement.setAttribute("data-ready", "open");
+  setTimeout(function () { $("send").classList.add("on"); $("sub").classList.add("on"); }, 1400);
+  setTimeout(function () { $("tip").classList.add("on"); }, 3200);
+  setTimeout(function () { $("tip").classList.remove("on"); }, 8500);
+}
+
+function open() {
+  if (stage !== "front") return;
+  stage = "waiting";
+  hint.classList.remove("on");
+  hint.style.animation = "none";
+  (insideReady || Promise.resolve()).catch(function () {}).then(function () {
+    if (reduceMotion) {
+      // No camera swoop: fade out, cut to the open card, fade back in.
+      glCanvas.classList.add("fade");
+      setTimeout(function () {
+        angle = OPEN_TARGET; cover = 0; stage = "open"; shadowsDirty = 4;
+        glCanvas.classList.remove("fade");
+        afterOpen();
+      }, 380);
+    } else {
+      stage = "opening";
+      openStart = performance.now() / 1000;
+    }
+  });
+}
+
+function tapInside() {
+  tappedAt = performance.now() / 1000;
+  play("bell", 0.7);
+}
+
+// --- Input: tap to open / tap for a burst, drag to look round ---------------
+
+var down = null;
+glCanvas.addEventListener("pointerdown", function (e) {
+  down = { x: e.clientX, y: e.clientY, t: performance.now() };
+  try { glCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+});
+glCanvas.addEventListener("pointermove", function (e) {
+  if (!down || stage !== "open") return;
+  tiltTarget.set(Math.max(-1, Math.min(1, -(e.clientX - down.x) / 160)),
+                 Math.max(-1, Math.min(1, (e.clientY - down.y) / 160)));
+});
+function release(e) {
+  if (!down) return;
+  var moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+  var quick = performance.now() - down.t < 600;
+  down = null;
+  tiltTarget.set(0, 0);
+  if (e.type !== "pointerup" || moved > 10 || !quick) return;
+  unlockAudio();
+  if (stage === "front") open(); else if (stage === "open") tapInside();
+}
+glCanvas.addEventListener("pointerup", release);
+glCanvas.addEventListener("pointercancel", release);
+// iOS counts touchend / click (not always pointerup) as the gesture that may start audio.
+glCanvas.addEventListener("touchend", unlockAudio, { passive: true });
+glCanvas.addEventListener("click", unlockAudio);
+hint.addEventListener("click", function () { unlockAudio(); open(); });
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Enter" || e.key === " ") { unlockAudio(); if (stage === "front") open(); else if (stage === "open") tapInside(); }
+});
+
+glCanvas.addEventListener("webglcontextlost", function (e) { e.preventDefault(); running = false; showStatic(); });
+}
+})();
+</script>
+</body>
+</html>

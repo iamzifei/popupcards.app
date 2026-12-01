@@ -1,0 +1,7 @@
+{
+  "applinks": {
+    "details": [
+      { "appIDs": ["K9YT36SP4B.com.orris.popupcards"], "components": [ { "/": "/c*", "comment": "Sent cards open in the app" } ] }
+    ]
+  }
+}
